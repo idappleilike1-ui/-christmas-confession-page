@@ -1073,7 +1073,7 @@ font-size:14px; padding:13px 28px; margin-top:18px}
     }
     setTimeout(function(){ if(wrap) wrap.innerHTML = ''; }, 2200);
   }
-  function doKiss(){
+  function doKiss(skipAudio){
     var st = document.querySelector('.kiss-stage');
     if(st){ st.classList.remove('lean'); void st.offsetWidth; st.classList.add('lean');
       setTimeout(function(){ st.classList.remove('lean'); }, 1450); }
@@ -1085,10 +1085,38 @@ font-size:14px; padding:13px 28px; margin-top:18px}
     var kw = document.getElementById('kissWord');
     var ks = document.getElementById('kissSfx');
     if(kw){ kw.classList.remove('on'); void kw.offsetWidth; kw.classList.add('on'); }
-    if(ks){ try{ ks.currentTime = 0; ks.volume = 0.9; ks.play(); }catch(e){} }
+    if(ks && !skipAudio){ try{ ks.currentTime = 0; ks.volume = 0.9; ks.play(); }catch(e){} }
     chord([880, 1174.7], 120);
     heartRain(6);
     setTimeout(function(){ heartRain(4); }, 220);
+  }
+
+  /* 用影片 currentTime 觸發，避免計時器與畫面漂移造成「慢半拍」 */
+  var KISS_T_SW = 1.28;    /* 影片講到「是我啦」 */
+  var KISS_T_VOICE = 0.78; /* 啾咪音效裡那聲「啾」在第 1.0 秒，提前 1 秒起播 */
+  var KISS_T_BLOW = 1.78;  /* 手離開嘴唇、把吻送出去的那一格 */
+  function syncKiss(vid){
+    var t0 = performance.now();
+    var swDone = false, voiceDone = false, kissDone = false, raf = null;
+    function step(){
+      var vt;
+      var live = vid && !vid.paused && !vid.ended && vid.readyState >= 2 && vid.currentTime > 0;
+      if(live){ vt = vid.currentTime; }
+      else { vt = (performance.now() - t0) / 1000; }
+      if(!swDone && vt >= KISS_T_SW){
+        swDone = true;
+        var zh = document.getElementById('swZh'); if(zh) zh.classList.add('on');
+      }
+      if(!voiceDone && vt >= KISS_T_VOICE){
+        voiceDone = true;
+        var ks = document.getElementById('kissSfx');
+        if(ks){ try{ ks.currentTime = 0; ks.volume = 0.9; ks.play(); }catch(e){} }
+      }
+      if(!kissDone && vt >= KISS_T_BLOW){ kissDone = true; doKiss(true); }
+      if(vt < 4.3 && !(vid && vid.ended && kissDone)){ raf = requestAnimationFrame(step); }
+      else { raf = null; }
+    }
+    raf = requestAnimationFrame(step);
   }
   function stopMouth(){ if(mouthRAF){ cancelAnimationFrame(mouthRAF); mouthRAF = null; } applyMouth(0); }
 
@@ -1359,23 +1387,8 @@ font-size:14px; padding:13px 28px; margin-top:18px}
       /* 播 B 版飛吻影片（手真的動） */
       var vid = document.getElementById('kissVideo');
       if(vid){ try{ vid.currentTime = 0; var vp = vid.play(); if(vp && vp.catch){ vp.catch(function(){}); } }catch(e){} }
-      /* 影片第 1.3 秒講到「是我啦」 */
-      setTimeout(function(){
-        var zh = document.getElementById('swZh'); if(zh) zh.classList.add('on');
-      }, 1300);
-      /* 影片第 2.0 秒手到嘴邊：啾咪音效 + 啾～ + 愛心 */
-      setTimeout(function(){
-        var ks = document.getElementById('kissSfx');
-        if(ks){ try{ ks.currentTime = 0; ks.volume = .95; ks.play(); }catch(e){} }
-        var kw = document.getElementById('kissWord');
-        if(kw){ kw.classList.remove('on'); void kw.offsetWidth; kw.classList.add('on'); }
-        spawnFlyHearts();
-        var sp = document.getElementById('handSpark');
-        if(sp){ sp.classList.remove('on'); void sp.offsetWidth; sp.classList.add('on'); }
-        var halo = document.querySelector('.face-halo');
-        if(halo){ halo.classList.remove('kissglow'); void halo.offsetWidth; halo.classList.add('kissglow'); }
-        chord([880, 1174.7], 120);
-      }, 2000);
+      /* 以影片時間為準對嘴型：講到「是我啦」→ 手離開嘴唇時啾咪 */
+      syncKiss(vid);
       chord([659.25, 783.99, 1046.5], 95);
       var fr = faceEl.getBoundingClientRect();
       firework(fr.left + fr.width / 2, fr.top + fr.height * 0.42, '255,225,175');
